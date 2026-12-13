@@ -7,6 +7,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const nightlight = requireFromRoot('shell/plugins/services/nightlight/NightlightModel.js')
 
+assertDeepEqual(nightlight.profileMinutes('  time = 7:00\n# time = 21:00\ntime=20:15 # warm\ntime = 24:00\ntime = 12:71'),
+  [420, 1215], 'only live, valid profile times trigger a temperature check')
 assertEqual(nightlight.temperatureFromOutput('4000\n'), 4000, 'nightlight parses probe temperature')
 assertEqual(nightlight.temperatureFromOutput("Couldn't connect to hyprsunset"), null, 'nightlight treats unreachable hyprsunset as unknown')
 assertEqual(nightlight.isNightlight(4000), true, 'nightlight reports warm temperatures as enabled')

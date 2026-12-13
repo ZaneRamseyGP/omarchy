@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import "NightlightModel.js" as NightlightModel
 import qs.Commons
@@ -23,6 +24,33 @@ Item {
 
   function refresh() {
     if (!statusProbe.running) statusProbe.running = true
+  }
+
+  FileView {
+    id: schedule
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/hypr/hyprsunset.conf"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+  }
+
+  Timer {
+    id: profileCheck
+    readonly property var minutes: NightlightModel.profileMinutes(schedule.text())
+    onMinutesChanged: arm()
+    function arm() {
+      stop()
+      if (!minutes.length) return
+      // Recheck wall time just after the minute boundary, even across DST.
+      interval = 61000 - Date.now() % 60000
+      start()
+    }
+    onTriggered: {
+      var now = new Date()
+      if (minutes.indexOf(now.getHours() * 60 + now.getMinutes()) >= 0 && !applyProcess.running)
+        root.refresh()
+      arm()
+    }
   }
 
   function setNightlight(value) {
