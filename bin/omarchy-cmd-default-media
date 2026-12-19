@@ -1,0 +1,151 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Show, list, or set the default app for image, video or audio files
+# omarchy:args=<image|video|audio> [list|<app>]
+# omarchy:hidden=true
+
+# Backs omarchy-default-image, -video and -audio. Any installed app that opens
+# the kind's sample type (the one current is read from) can be picked, and
+# picking one points only the types of that kind it supports at it, so a
+# viewer that also plays video leaves the video player alone. Apps are named
+# by their desktop entry id without .desktop (omaview, mpv), the way the other
+# defaults use short names.
+
+from pathlib import Path
+import subprocess
+import sys
+
+from gi.repository import Gio, GLib
+
+# The type whose default stands for the kind, the confirmation, and its glyph.
+KINDS = {
+  "image": ("image/png", "omarchy-i18n default.imageViewerSet", ""),
+  "video": ("video/mp4", "omarchy-i18n default.videoPlayerSet", ""),
+  "audio": ("audio/mpeg", "omarchy-i18n default.audioPlayerSet", ""),
+}
+
+
+def notify(key, glyph, *args):
+  message = subprocess.check_output([*key.split(), *args], text=True).strip()
+  subprocess.run(["omarchy-notification-send", "-g", glyph, message], check=True)
+
+
+def short_name(app_id):
+  return app_id.removesuffix(".desktop")
+
+
+# GIO resolves a type's aliases (audio/mp3 for audio/mpeg) when it reads a
+# list, so types are compared by the name they resolve to.
+def canonical(mime):
+  return Gio.content_type_from_mime_type(mime) or mime
+
+
+def kind_types(app, kind):
+  # A type belongs to the kind by the name it resolves to, so mpv's audio/3gpp
+  # (video/3gpp) is a video type. One declared as the kind that resolves
+  # outside every kind (video/x-ms-asf is application/vnd.ms-asf) stays.
+  # Both spellings are set: GIO resolves aliases, but xdg-mime looks the
+  # detected type (video/x-ms-asf) up as written.
+  types = set()
+  for declared in app.get_supported_types() or []:
+    resolved = canonical(declared)
+    if resolved.startswith(kind + "/") or (declared.startswith(kind + "/") and resolved.split("/")[0] not in KINDS):
+      types.update((declared, resolved))
+  return sorted(types)
+
+
+def handlers(kind, sample):
+  # An app counts when it opens the type the current choice is read from, so
+  # whatever is picked shows as current. NoDisplay entries count too: that is
+  # how a viewer like imv or feh claims types without a launcher entry.
+  apps = {}
+  for app in Gio.AppInfo.get_all():
+    if app.get_id() and app.get_show_in(None) and (app.supports_files() or app.supports_uris()):
+      types = kind_types(app, kind)
+      if sample in types:
+        apps[app.get_id()] = (app, types)
+  # A NoDisplay copy of an app already offered (Chrome ships one) is the same
+  # program, so it is left out.
+  shown = {(app.get_display_name(), app.get_commandline()) for app, _ in apps.values() if not app.get_nodisplay()}
+  return {key: entry for key, entry in apps.items()
+          if not (entry[0].get_nodisplay() and (entry[0].get_display_name(), entry[0].get_commandline()) in shown)}
+
+
+def labels(apps):
+  # Two apps with one name (a package and its Flatpak) are told apart by id.
+  names = [app.get_display_name() for app, _ in apps.values()]
+  return {key: app.get_display_name() if names.count(app.get_display_name()) == 1 else f"{app.get_display_name()} ({short_name(key)})"
+          for key, (app, _) in apps.items()}
+
+
+def strip_defaults(path, types):
+  if not path.is_file():
+    return
+  keys = GLib.KeyFile()
+  keys.load_from_file(str(path), GLib.KeyFileFlags.KEEP_COMMENTS)
+  group = "Default Applications"
+  if not keys.has_group(group):
+    return
+  wanted = {canonical(t) for t in types}
+  changed = False
+  for key in keys.get_keys(group)[0]:
+    if canonical(key) in wanted:
+      keys.remove_key(group, key)
+      changed = True
+  if changed:
+    # Written through, so a symlinked list (a dotfiles repo) stays a symlink.
+    keys.save_to_file(str(path.resolve()))
+
+
+def main():
+  if len(sys.argv) < 2 or sys.argv[1] not in KINDS:
+    sys.exit("Usage: omarchy-cmd-default-media <image|video|audio> [list|<app>]")
+  kind = sys.argv[1]
+  if len(sys.argv) > 3:
+    sys.exit(f"Usage: omarchy default {kind} [list|<app>]")
+
+  sample, set_key, glyph = KINDS[kind]
+  sample = canonical(sample)
+
+  if len(sys.argv) == 2:
+    app = Gio.AppInfo.get_default_for_type(sample, False)
+    if app and app.get_id():
+      print(short_name(app.get_id()))
+    return 0
+
+  if sys.argv[2] == "list":
+    apps = handlers(kind, sample)
+    names = labels(apps)
+    for key in sorted(apps, key=lambda key: names[key].casefold()):
+      print(f"{names[key]}\t{short_name(key)}")
+    return 0
+
+  choice = sys.argv[2] if sys.argv[2].endswith(".desktop") else sys.argv[2] + ".desktop"
+  apps = handlers(kind, sample)
+  if choice not in apps:
+    sys.exit(f"No installed {kind} app named {short_name(choice)}")
+
+  app, types = apps[choice]
+  config = Path(GLib.get_user_config_dir())
+  mimeapps = config / "mimeapps.list"
+  desktop_list = config / "hyprland-mimeapps.list"
+  try:
+    # A key the last choice left under another spelling (audio/mp3 for
+    # audio/mpeg) would still decide the type, so every spelling of the
+    # app's types goes before they are set.
+    strip_defaults(mimeapps, types)
+    for mime in types:
+      if not app.set_as_default_for_type(mime):
+        raise RuntimeError(mime)
+    # Hyprland's desktop-specific list is read before mimeapps.list.
+    if desktop_list.is_file() and not desktop_list.samefile(mimeapps):
+      strip_defaults(desktop_list, types)
+  except (GLib.Error, RuntimeError, OSError) as error:
+    notify("omarchy-i18n default.mediaFailed", glyph)
+    sys.exit(str(error))
+  notify(set_key, glyph, app.get_display_name())
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main())

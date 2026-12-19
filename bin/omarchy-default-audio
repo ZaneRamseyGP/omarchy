@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Show, list, or set the default audio player
+# omarchy:args=[list|<app>]
+# omarchy:examples=omarchy default audio | omarchy default audio list | omarchy default audio omaview
+
+exec omarchy-cmd-default-media audio "$@"

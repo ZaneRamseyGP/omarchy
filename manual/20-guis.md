@@ -20,7 +20,7 @@ An encrypted drive asks for its password when it's plugged in. To have one unloc
 
 If that keyfile is missing or refused, you're asked for the password as usual.
 
-Double-clicking follows sensible defaults: pictures, videos, and music open in Omaview, PDFs in Document Viewer, Markdown in Omawrite, and plain text in your editor, Plain unless you pick another under _Setup > Defaults > Editor_.
+Double-clicking follows sensible defaults: pictures, videos, and music open in Omaview unless you pick another app under _Setup > Defaults > Image Viewer_, _Video Player_ or _Audio Player_, PDFs in Document Viewer, Markdown in Omawrite, and plain text in your editor, Plain unless you pick another under _Setup > Defaults > Editor_.
 
 #### Other computers, network shares, and phones
 
