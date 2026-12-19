@@ -616,11 +616,17 @@
   "setup.default.terminal.kitty": {
     "label": "Kitty"
   },
-  "setup.default.audio": {
-    "label": "Audio Player"
+  "setup.default.image": {
+    "label": "Image Viewer",
+    "title": "Default Image Viewer"
   },
   "setup.default.video": {
-    "label": "Video Player"
+    "label": "Video Player",
+    "title": "Default Video Player"
+  },
+  "setup.default.audio": {
+    "label": "Audio Player",
+    "title": "Default Audio Player"
   },
   "setup.default.editor": {
     "label": "Editor",

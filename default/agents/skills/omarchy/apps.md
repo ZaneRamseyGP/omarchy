@@ -12,7 +12,9 @@ Read this before changing which app opens something, adding a web app or TUI lau
 | Dictation | Superwhisper | `omarchy default dictation <superwhisper\|voxtype\|hex>` |
 | Coding agent | chosen at first use | `omarchy default agent <claude\|codex\|opencode\|pi\|...>` |
 | Files | Folio | `xdg-mime default <app>.desktop inode/directory`, and rebind Super+Shift+F, which always opens Folio |
-| Images, video, music | Omaview | `xdg-mime default <app>.desktop <mimetype>` |
+| Images | Omaview | `omarchy default image <app>` (`omarchy default image list` shows the choices) |
+| Video | Omaview | `omarchy default video <app>` (`omarchy default video list` shows the choices) |
+| Music and other audio | Omaview | `omarchy default audio <app>` (`omarchy default audio list` shows the choices) |
 | PDF | Papers | `xdg-mime default <app>.desktop application/pdf` |
 | Markdown | Omawrite | `xdg-mime default <app>.desktop text/markdown` |
 | Email links | HEY web app | `xdg-mime default <app>.desktop x-scheme-handler/mailto` |

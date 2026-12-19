@@ -565,7 +565,7 @@ MimeType=audio/mpeg;video/mp4;video/webm;
 DESKTOP
 desktop_list="$XDG_CONFIG_HOME/hyprland-mimeapps.list"
 printf '[Default Applications]\nvideo/mp4=old.desktop\naudio/mpeg=music.desktop\nimage/png=other.desktop\n' >"$desktop_list"
-omarchy-default-player video test-player.desktop
+omarchy-default-video test-player
 if grep -q 'old.desktop' "$desktop_list"; then fail "desktop override still wins"; fi
 grep -q 'music.desktop' "$desktop_list" && grep -q 'other.desktop' "$desktop_list" ||
   fail "video player preserves audio and image defaults"
@@ -573,6 +573,109 @@ list="$XDG_CONFIG_HOME/mimeapps.list"
 grep -q '^video/mp4=test-player.desktop' "$list" && grep -q '^video/webm=test-player.desktop' "$list" ||
   fail "default video player receives both video types"
 if grep -q '^audio/mpeg=test-player.desktop' "$list"; then fail "video choice changed audio"; fi
-omarchy-default-player audio test-player.desktop
+omarchy-default-audio test-player.desktop
 grep -q '^audio/mpeg=test-player.desktop' "$list" || fail "default audio player receives audio types"
+[[ $(omarchy-default-video) == "test-player" ]] || fail "omarchy-default-video prints the current player by its short name" "$(omarchy-default-video)"
 pass "audio and video defaults are independent"
+
+# An image choice takes only the image types, even from a viewer that also
+# plays video, and clears a Hyprland override for them.
+cat >"$XDG_DATA_HOME/applications/test-viewer.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Test Viewer
+Exec=/usr/bin/true %U
+MimeType=image/png;image/jpeg;video/mp4;
+DESKTOP
+omarchy-default-image list | grep -Fqx $'Test Viewer\ttest-viewer' ||
+  fail "omarchy-default-image list names installed image viewers by short name" "$(omarchy-default-image list)"
+if omarchy-default-image list | grep -q 'test-player'; then fail "an app without image types is listed as an image viewer"; fi
+omarchy-default-image test-viewer
+grep -q '^image/png=test-viewer.desktop' "$list" && grep -q '^image/jpeg=test-viewer.desktop' "$list" ||
+  fail "default image viewer receives image types"
+grep -q '^video/mp4=test-player.desktop' "$list" || fail "image choice changed video"
+if grep -q 'other.desktop' "$desktop_list"; then fail "desktop image override still wins"; fi
+[[ $(omarchy-default-image) == "test-viewer" ]] || fail "omarchy-default-image prints the current viewer by its short name" "$(omarchy-default-image)"
+if omarchy-default-image test-player.desktop 2>/dev/null; then fail "an app without image types cannot become the image viewer"; fi
+pass "image defaults are independent of audio and video"
+
+# Switching back must win even when the last choice spelled a type by an
+# alias: GIO reads audio/mp3 as audio/mpeg, so a leftover key would decide it.
+# The sandbox has no MIME database, so give GIO the aliases it needs.
+mkdir -p "$XDG_DATA_HOME/mime"
+printf 'audio/mp3 audio/mpeg\naudio/x-mp3 audio/mpeg\nvideo/x-ms-asf application/vnd.ms-asf\n' >"$XDG_DATA_HOME/mime/aliases"
+cat >"$XDG_DATA_HOME/applications/alias-player.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Alias Player
+Exec=/usr/bin/true %U
+MimeType=audio/mp3;audio/x-mp3;audio/mpeg;
+DESKTOP
+cat >"$XDG_DATA_HOME/applications/plain-player.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Plain Player
+Exec=/usr/bin/true %U
+MimeType=audio/mpeg;
+DESKTOP
+# A list another tool wrote, with the alias listed first: GLib lets the first
+# spelling of a type decide, so the alias key holds audio/mpeg.
+sed -i '/^audio\//d' "$list"
+sed -i '/^\[Default Applications\]$/a audio/x-mp3=alias-player.desktop\naudio/mpeg=alias-player.desktop' "$list"
+[[ $(omarchy-default-audio) == "alias-player" ]] || fail "the leftover alias key decides the type" "$(omarchy-default-audio)" "$(cat "$list")"
+omarchy-default-audio plain-player
+[[ $(omarchy-default-audio) == "plain-player" ]] || fail "switching away from a leftover alias key takes effect" "$(omarchy-default-audio)" "$(cat "$list")"
+if grep -q '^audio/x-mp3=' "$list"; then fail "the leftover alias key is removed" "$(cat "$list")"; fi
+# And switching back and forth through the command itself.
+omarchy-default-audio alias-player
+omarchy-default-audio plain-player
+[[ $(omarchy-default-audio) == "plain-player" ]] || fail "switching away from an alias-spelling player takes effect" "$(omarchy-default-audio)" "$(cat "$list")"
+pass "switching players clears the previous choice's alias keys"
+
+# A type declared as video that resolves outside every kind stays the
+# player's: video/x-ms-asf is application/vnd.ms-asf.
+cat >"$XDG_DATA_HOME/applications/asf-player.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Asf Player
+Exec=/usr/bin/true %U
+MimeType=video/mp4;video/x-ms-asf;
+DESKTOP
+omarchy-default-video asf-player
+grep -q '^application/vnd.ms-asf=asf-player.desktop' "$list" || fail "a video type that resolves outside video goes to the player" "$(cat "$list")"
+grep -q '^video/x-ms-asf=asf-player.desktop' "$list" || fail "the declared spelling is set for tools that look it up as written" "$(cat "$list")"
+pass "declared video types that resolve outside video follow the player"
+
+# Only apps that open the type current is read from are offered, so every
+# choice can show as current. NoDisplay viewers (imv, feh) are offered too,
+# and two apps sharing a name are told apart.
+cat >"$XDG_DATA_HOME/applications/tiff-only.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Tiff Only
+Exec=/usr/bin/true %U
+MimeType=image/tiff;
+DESKTOP
+cat >"$XDG_DATA_HOME/applications/hidden-viewer.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Hidden Viewer
+Exec=/usr/bin/true %F
+NoDisplay=true
+MimeType=image/png;
+DESKTOP
+for twin in twin-one twin-two; do
+  printf '[Desktop Entry]\nType=Application\nName=Twin Viewer\nExec=/usr/bin/true %%F\nMimeType=image/png;\n' >"$XDG_DATA_HOME/applications/$twin.desktop"
+done
+printf '[Desktop Entry]\nType=Application\nName=Twin Viewer\nExec=/usr/bin/true %%F\nNoDisplay=true\nMimeType=image/png;\n' >"$XDG_DATA_HOME/applications/twin-hidden.desktop"
+image_list=$(omarchy-default-image list)
+if grep -q 'tiff-only' <<<"$image_list"; then fail "an app without the sample type is offered" "$image_list"; fi
+grep -Fqx $'Hidden Viewer\thidden-viewer' <<<"$image_list" || fail "a NoDisplay viewer is offered" "$image_list"
+grep -Fqx $'Twin Viewer (twin-one)\ttwin-one' <<<"$image_list" && grep -Fqx $'Twin Viewer (twin-two)\ttwin-two' <<<"$image_list" ||
+  fail "apps sharing a name are told apart by id" "$image_list"
+if grep -q 'twin-hidden' <<<"$image_list"; then fail "a NoDisplay copy of an offered app is left out" "$image_list"; fi
+omarchy-default-image hidden-viewer
+[[ $(omarchy-default-image) == "hidden-viewer" ]] || fail "a NoDisplay viewer can be chosen" "$(omarchy-default-image)"
+usage=$(omarchy-default-image a b 2>&1) && fail "extra arguments are rejected"
+[[ $usage == "Usage: omarchy default image [list|<app>]" ]] || fail "usage names the command that was run" "$usage"
+pass "the image list offers only apps that can become current"

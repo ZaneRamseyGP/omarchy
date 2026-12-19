@@ -343,10 +343,12 @@ function isDisabled(disabledResults, entry) {
 }
 
 // A disabled row is software you already have, which is the same thing the ✓
-// says everywhere else in the menu, so it earns the same marker.
+// says everywhere else in the menu, so it earns the same marker. A provider
+// row marked current (the default image viewer under Defaults) is marked the
+// same way as the checked rows beside it.
 function labelFor(entry, checkedResults, disabledResults) {
   if (!entry) return ""
-  var marked = (entry.checked && checkedResults && checkedResults[entry.id]) || isDisabled(disabledResults, entry)
+  var marked = entry.current === true || (entry.checked && checkedResults && checkedResults[entry.id]) || isDisabled(disabledResults, entry)
   return marked ? entry.label + " ✓" : entry.label
 }
 

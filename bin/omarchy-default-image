@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Show, list, or set the default image viewer
+# omarchy:args=[list|<app>]
+# omarchy:examples=omarchy default image | omarchy default image list | omarchy default image omaview
+
+exec omarchy-cmd-default-media image "$@"

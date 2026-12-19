@@ -390,6 +390,30 @@ Item {
       volatile: true,
       actionFor: function(value) { return "omarchy-launch-floating-terminal-with-presentation omarchy-snapshot boot " + Util.shellQuote(value) }
     },
+    // Installed apps that open files of the kind, labeled with their own
+    // (already translated) names. Like the other rows under Defaults, the
+    // current choice keeps its icon and gets the ✓ after its label.
+    "image-viewers": {
+      script: "current=$(omarchy-default-image 2>/dev/null); omarchy-default-image list 2>/dev/null | while IFS=$'\\t' read -r name id; do [[ -z $id ]] && continue; printf '%s\\t%s\\t%s\\n' \"$name\" \"$id\" \"$current\"; done",
+      icon: "",
+      volatile: true,
+      checkAfterLabel: true,
+      actionFor: function(value) { return "omarchy-default-image " + Util.shellQuote(value) }
+    },
+    "video-players": {
+      script: "current=$(omarchy-default-video 2>/dev/null); omarchy-default-video list 2>/dev/null | while IFS=$'\\t' read -r name id; do [[ -z $id ]] && continue; printf '%s\\t%s\\t%s\\n' \"$name\" \"$id\" \"$current\"; done",
+      icon: "",
+      volatile: true,
+      checkAfterLabel: true,
+      actionFor: function(value) { return "omarchy-default-video " + Util.shellQuote(value) }
+    },
+    "audio-players": {
+      script: "current=$(omarchy-default-audio 2>/dev/null); omarchy-default-audio list 2>/dev/null | while IFS=$'\\t' read -r name id; do [[ -z $id ]] && continue; printf '%s\\t%s\\t%s\\n' \"$name\" \"$id\" \"$current\"; done",
+      icon: "",
+      volatile: true,
+      checkAfterLabel: true,
+      actionFor: function(value) { return "omarchy-default-audio " + Util.shellQuote(value) }
+    },
     // Rows carry a fourth field (the English name) so searching "danish"
     // finds the row labeled with its native name; mergeProviderRows turns
     // it into an alias.
@@ -497,7 +521,8 @@ Item {
         id: rowId,
         parent: menuId,
         kind: "action",
-        icon: (value === current) ? "✓" : (spec.icon || ""),
+        icon: (value === current && !spec.checkAfterLabel) ? "✓" : (spec.icon || ""),
+        current: !!spec.checkAfterLabel && value === current,
         label: label,
         title: "",
         target: "",
